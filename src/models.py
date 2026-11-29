@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 
@@ -28,21 +29,23 @@ def arx_forecast(
     if rainfall_future.ndim == 1:
         rainfall_future = rainfall_future[:, None]
     if len(target_history) <= lags:
-        raise ValueError(f"ARX requires more than {lags} training observations.")
+        raise ValueError(
+            f"ARX requires more than {lags} training observations.")
     if (
         len(rainfall_history) != len(target_history)
         or len(rainfall_future) != horizon
         or rainfall_history.shape[1] != rainfall_future.shape[1]
     ):
-        raise ValueError("ARX target/rainfall lengths do not match the requested horizon.")
+        raise ValueError(
+            "ARX target/rainfall lengths do not match the requested horizon.")
 
     features, values = [], []
     for index in range(lags, len(target_history)):
         features.append(
             np.concatenate(
                 (
-                    target_history[index - lags : index][::-1],
-                    rainfall_history[index - lags : index + 1][::-1].ravel(),
+                    target_history[index - lags: index][::-1],
+                    rainfall_history[index - lags: index + 1][::-1].ravel(),
                 )
             )
         )
@@ -58,7 +61,7 @@ def arx_forecast(
         row = np.concatenate(
             (
                 np.asarray(history[-lags:][::-1]),
-                rainfall[index - lags : index + 1][::-1].ravel(),
+                rainfall[index - lags: index + 1][::-1].ravel(),
             )
         ).reshape(1, -1)
         prediction = float(estimator.predict(row)[0])
@@ -79,7 +82,8 @@ def chronos_forecast(context: np.ndarray, horizon: int) -> np.ndarray:
     )
     with torch.inference_mode():
         samples = pipeline.predict(
-            torch.as_tensor(np.asarray(context, dtype=np.float32), device="cpu"),
+            torch.as_tensor(np.asarray(
+                context, dtype=np.float32), device="cpu"),
             prediction_length=horizon,
         )
     return samples[0].mean(dim=0).cpu().numpy()
@@ -91,19 +95,16 @@ def timesfm_forecast(context: np.ndarray, horizon: int) -> np.ndarray:
     import timesfm
 
     torch.set_default_device("cpu")
-    model_class = timesfm.TimesFM_2p5_200M_torch
-    model_class.model.device = torch.device("cpu")
-    model_class.model.device_count = 1
-    model = model_class.from_pretrained(
+    model = timesfm.TimesFM_2p5_200M_torch.from_pretrained(
         "google/timesfm-2.5-200m-pytorch",
-        force_download=False,
+        torch_compile=False,
     )
     model.compile(
         timesfm.ForecastConfig(
-            max_context=min(1024, len(context)),
+            max_context=512,
             max_horizon=horizon,
             normalize_inputs=True,
-            return_backcast=False,
+            use_continuous_quantile_head=True,
         )
     )
     point_forecast, _ = model.forecast(
@@ -124,9 +125,11 @@ def autogluon_catboost_forecast(
     from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 
     if len(future_data) != horizon:
-        raise ValueError("Future covariate rows do not match the forecast horizon.")
+        raise ValueError(
+            "Future covariate rows do not match the forecast horizon.")
 
-    train_frame = training_data[["time", target_column, *rainfall_columns]].copy()
+    train_frame = training_data[[
+        "time", target_column, *rainfall_columns]].copy()
     train_frame.insert(0, "item_id", "river")
     future_frame = future_data[["time", *rainfall_columns]].copy()
     future_frame.insert(0, "item_id", "river")
@@ -142,7 +145,10 @@ def autogluon_catboost_forecast(
         timestamp_column="time",
     )
 
-    with tempfile.TemporaryDirectory(prefix="river-flow-autogluon-") as model_dir:
+    with tempfile.TemporaryDirectory(
+        prefix="river-flow-autogluon-",
+        ignore_cleanup_errors=True,
+    ) as model_dir:
         predictor = TimeSeriesPredictor(
             prediction_length=horizon,
             target=target_column,
@@ -150,20 +156,33 @@ def autogluon_catboost_forecast(
             eval_metric="MASE",
             path=str(Path(model_dir) / "predictor"),
         )
-        predictor.fit(
-            train_series,
-            hyperparameters={
-                "Chronos": {
-                    "model_path": "bolt_mini",
-                    "covariate_regressor": "CAT",
-                    "device": "cpu",
-                }
-            },
-            time_limit=300,
-            verbosity=0,
-        )
-        forecast = predictor.predict(
-            train_series,
-            known_covariates=future_covariates,
-        )
+        try:
+            predictor.fit(
+                train_series,
+                hyperparameters={
+                    "Chronos": {
+                        "model_path": "bolt_mini",
+                        "covariate_regressor": "CAT",
+                        "device": "cpu",
+                    }
+                },
+                time_limit=300,
+                verbosity=0,
+            )
+            forecast = predictor.predict(
+                train_series,
+                known_covariates=future_covariates,
+            )
+        finally:
+            logger = logging.getLogger("autogluon")
+            model_path = Path(model_dir).resolve()
+            for handler in logger.handlers[:]:
+                if isinstance(handler, logging.FileHandler):
+                    try:
+                        Path(handler.baseFilename).resolve(
+                        ).relative_to(model_path)
+                    except ValueError:
+                        continue
+                    logger.removeHandler(handler)
+                    handler.close()
     return forecast["mean"].to_numpy(dtype=float)[:horizon]
