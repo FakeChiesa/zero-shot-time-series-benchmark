@@ -222,15 +222,15 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Ignore large datasets and raw data folders
-data/raw/
+# Ignore datasets and raw data files; only the reproducible examples are tracked.
 *.csv
 *.parquet
 *.nc
 *.h5
-
-# Keep only the small sample subset for GitHub
-!data/sample_data.csv
+data/*
+!data/
+!data/sample_rainfall.csv
+!data/sample_discharge.csv
 
 # Ignore Python & Jupyter clutter
 __pycache__/

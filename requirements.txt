@@ -1,0 +1,8 @@
+numpy<2.3
+pandas
+scikit-learn
+torch
+chronos-forecasting
+timesfm[torch]
+autogluon.timeseries
+catboost
