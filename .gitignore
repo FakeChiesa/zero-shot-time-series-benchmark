@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Ignore large datasets and raw data folders
+data/raw/
+*.csv
+*.parquet
+*.nc
+*.h5
+
+# Keep only the small sample subset for GitHub
+!data/sample_data.csv
+
+# Ignore Python & Jupyter clutter
+__pycache__/
+.ipynb_checkpoints/
+venv/
+.env
