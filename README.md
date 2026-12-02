@@ -1,13 +1,14 @@
 # Zero-shot time-series benchmark for river-flow forecasting
 
-[![DOI](https://zenodo.org/badge/github/1475834316.svg)](https://doi.org/10.5281/zenodo.24759732)
+[![DOI](https://zenodo.org/badge/github/1475834316.svg)](https://doi.org/10.5281/zenodo.24759733)
 
 This repository contains a CPU-ready, 48-hour river-discharge forecasting
 benchmark. It compares an autoregressive model with exogenous rainfall (ARX),
 zero-shot TimesFM and Chronos forecasts, and an AutoGluon Chronos model with a
 CatBoost covariate regressor.
 
-Archived release DOI: `10.5281/zenodo.24759733` (see also the companion preprint).
+Archived release DOI: `10.5281/zenodo.24759733`  
+Companion preprint DOI: `10.5281/zenodo.24760146`
 
 ## Setup
 
@@ -39,8 +40,10 @@ ARX and the covariate-regressor model; this is a known-covariate evaluation,
 not an operational rainfall forecast.
 
 Raw input data are intentionally not tracked. This versioned benchmark release
-is archived on Zenodo at `10.5281/zenodo.24759733`. To create or replace the
-sample from your own full CSV files, run:
+is archived on Zenodo at `10.5281/zenodo.24759733`, and the companion paper
+is archived at `10.5281/zenodo.24760146`. To create or replace the sample from
+your own full CSV files, run:
+
 ```bash
 python scripts/make_sample_data.py --rainfall-file PATH_TO_RAINFALL.csv --discharge-file PATH_TO_DISCHARGE.csv
 ```
